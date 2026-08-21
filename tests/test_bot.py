@@ -35,6 +35,17 @@ async def test_load_extensions_succeeds(bot):
     assert "help" in cog_names
     assert "templatecog" in cog_names
     assert "welcome" in cog_names
+    assert "moderation" in cog_names
+    assert "infoutility" in cog_names
+    assert "tickets" in cog_names
+    assert "automation" in cog_names
+    assert "embedstudio" in cog_names
+    assert "community" in cog_names
+    assert "commerce" in cog_names
+    assert "automod" in cog_names
+    assert "automationhandlers" in cog_names
+    assert "auditlogger" in cog_names
+    assert "presencemanager" in cog_names
 
 
 @pytest.mark.asyncio
@@ -43,8 +54,18 @@ async def test_slash_commands_registered(bot):
     await load_extensions(bot)
 
     command_names = [cmd.name for cmd in bot.tree.get_commands()]
-    assert "ping" in command_names
-    assert "hello" in command_names
-    assert "help" in command_names
-    assert "template" in command_names
-    assert "testwelcome" in command_names
+    expected = [
+        "ping", "hello", "help", "template", "testwelcome",
+        "ban", "unban", "kick", "timeout", "warn", "warnings", "clearwarnings",
+        "lock", "unlock", "lockdown", "unlockdown", "nick", "role_all",
+        "channel_clear", "channel_recreate", "memberinfo", "avatar", "banner",
+        "scan_link", "scan_attachment", "botinfo", "status_set",
+        "setup_verification", "ticket_panel", "autoresponder_add",
+        "autoresponder_list", "autoresponder_delete", "sticky_set",
+        "sticky_remove", "setup_voice_generator", "giveaway_start",
+        "giveaway_reroll", "vouch_add", "vouch_list", "invites",
+        "embed_builder", "embed_json", "snipe", "analytics",
+        "product_add", "product_list", "product_view", "purchase", "orders",
+    ]
+    for cmd in expected:
+        assert cmd in command_names, f"Expected slash command '{cmd}' to be registered"

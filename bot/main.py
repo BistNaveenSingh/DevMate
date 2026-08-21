@@ -89,14 +89,25 @@ def create_bot() -> commands.Bot:
 
 
 async def load_extensions(bot: commands.Bot) -> None:
-    """Dynamically load every cog in bot/commands/ and bot/events/."""
+    """Dynamically load every cog in bot/commands/, bot/events/, and bot/services/."""
 
     cog_modules = [
         "bot.commands.ping",
         "bot.commands.hello",
         "bot.commands.help",
         "bot.commands.template",
+        "bot.commands.moderation",
+        "bot.commands.info_utility",
+        "bot.commands.tickets",
+        "bot.commands.automation",
+        "bot.commands.embed_studio",
+        "bot.commands.community",
+        "bot.commands.commerce",
         "bot.events.welcome",
+        "bot.events.automod",
+        "bot.events.automation_handlers",
+        "bot.events.audit_logger",
+        "bot.services.presence_manager",
     ]
 
     for module in cog_modules:
@@ -108,7 +119,7 @@ async def load_extensions(bot: commands.Bot) -> None:
 
 
 async def main() -> None:
-    """Async entry point — load extensions and start the bot."""
+    """Async entry point — initialize database, load extensions, and start the bot."""
 
     if not DISCORD_TOKEN:
         logger.critical(
@@ -117,6 +128,9 @@ async def main() -> None:
         )
         sys.exit(1)
 
+    from bot.services.database import db
+
+    await db.initialize()
     bot = create_bot()
     await load_extensions(bot)
 
