@@ -1,0 +1,199 @@
+{
+  "name": "DevMate Community & Development Hub",
+  "description": "A developer-focused Discord server template configured for collaboration, code sharing, and community.",
+  "roles": [
+    {
+      "name": "Admin",
+      "color": "#E74C3C",
+      "hoist": true,
+      "mentionable": true,
+      "permissions": {
+        "administrator": true
+      }
+    },
+    {
+      "name": "Moderator",
+      "color": "#3498DB",
+      "hoist": true,
+      "mentionable": true,
+      "permissions": {
+        "manage_messages": true,
+        "kick_members": true,
+        "ban_members": true,
+        "mute_members": true,
+        "deafen_members": true,
+        "move_members": true
+      }
+    },
+    {
+      "name": "Lead Developer",
+      "color": "#9B59B6",
+      "hoist": true,
+      "mentionable": true,
+      "permissions": {
+        "manage_messages": false
+      }
+    },
+    {
+      "name": "Developer",
+      "color": "#2ECC71",
+      "hoist": true,
+      "mentionable": false,
+      "permissions": {}
+    },
+    {
+      "name": "Member",
+      "color": "#95A5A6",
+      "hoist": false,
+      "mentionable": false,
+      "permissions": {
+        "send_messages": true,
+        "read_message_history": true,
+        "connect": true,
+        "speak": true
+      }
+    }
+  ],
+  "categories": [
+    {
+      "name": "📢 INFORMATION",
+      "permissions": [
+        {
+          "type": "role",
+          "name": "@everyone",
+          "permissions": {
+            "send_messages": false,
+            "add_reactions": true,
+            "read_message_history": true
+          }
+        }
+      ],
+      "channels": [
+        {
+          "name": "👋・welcome",
+          "type": "text",
+          "topic": "Welcome to the server! Read our guidelines to get started."
+        },
+        {
+          "name": "📜・rules",
+          "type": "text",
+          "topic": "Official community rules and code of conduct."
+        },
+        {
+          "name": "📢・announcements",
+          "type": "text",
+          "topic": "Important updates and announcements."
+        }
+      ]
+    },
+    {
+      "name": "💬 GENERAL CHAT",
+      "permissions": [],
+      "channels": [
+        {
+          "name": "💬・general",
+          "type": "text",
+          "topic": "Main hub for general conversations."
+        },
+        {
+          "name": "🤖・bot-commands",
+          "type": "text",
+          "topic": "Execute bot commands here."
+        },
+        {
+          "name": "📷・media-showcase",
+          "type": "text",
+          "topic": "Share screenshots, setups, designs, and media."
+        }
+      ]
+    },
+    {
+      "name": "💻 DEVELOPMENT & CODE",
+      "permissions": [],
+      "channels": [
+        {
+          "name": "🐍・python",
+          "type": "text",
+          "topic": "Python development, questions, and resources."
+        },
+        {
+          "name": "🌐・web-dev",
+          "type": "text",
+          "topic": "Frontend, Backend, APIs, React, Next.js, and CSS."
+        },
+        {
+          "name": "💡・project-ideas",
+          "type": "text",
+          "topic": "Brainstorm and collaborate on coding projects."
+        },
+        {
+          "name": "🆘・code-help",
+          "type": "text",
+          "topic": "Get help debugging issues. Use code blocks for snippets!"
+        }
+      ]
+    },
+    {
+      "name": "🔊 VOICE LOUNGES",
+      "permissions": [],
+      "channels": [
+        {
+          "name": "Lounge 1",
+          "type": "voice"
+        },
+        {
+          "name": "Lounge 2",
+          "type": "voice"
+        },
+        {
+          "name": "Pair Programming 1",
+          "type": "voice"
+        },
+        {
+          "name": "Pair Programming 2",
+          "type": "voice"
+        }
+      ]
+    },
+    {
+      "name": "🔒 STAFF ONLY",
+      "permissions": [
+        {
+          "type": "role",
+          "name": "@everyone",
+          "permissions": {
+            "view_channel": false
+          }
+        },
+        {
+          "type": "role",
+          "name": "Admin",
+          "permissions": {
+            "view_channel": true,
+            "send_messages": true
+          }
+        },
+        {
+          "type": "role",
+          "name": "Moderator",
+          "permissions": {
+            "view_channel": true,
+            "send_messages": true
+          }
+        }
+      ],
+      "channels": [
+        {
+          "name": "🛡️・staff-chat",
+          "type": "text",
+          "topic": "Staff discussion and moderation logs."
+        },
+        {
+          "name": "Staff Meeting",
+          "type": "voice"
+        }
+      ]
+    }
+  ],
+  "channels": []
+}

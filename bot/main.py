@@ -1,0 +1,106 @@
+"""
+DevMate — main entry point.
+
+This module creates the Discord bot, loads command extensions (cogs),
+and connects to the Discord Gateway.
+"""
+
+import asyncio
+import logging
+import os
+import sys
+
+import discord
+from discord.ext import commands
+from dotenv import load_dotenv
+
+# ── Load environment variables ──────────────────────────────────────────────
+load_dotenv()
+
+DISCORD_TOKEN: str | None = os.getenv("DISCORD_TOKEN")
+
+# ── Logging ─────────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s │ %(levelname)-8s │ %(name)s │ %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("devmate")
+
+
+def create_bot() -> commands.Bot:
+    """Create and configure the DevMate bot instance."""
+
+    # We only need the default intents for slash-command bots.
+    intents = discord.Intents.default()
+    intents.message_content = True  # needed if we ever read message text
+
+    bot = commands.Bot(
+        command_prefix="!",           # fallback prefix (we use slash commands)
+        intents=intents,
+        description="DevMate — AI-powered Discord coding assistant.",
+    )
+
+    # ── Lifecycle events ────────────────────────────────────────────────────
+    @bot.event
+    async def on_ready() -> None:
+        """Fires once the bot has connected and the internal cache is ready."""
+        assert bot.user is not None
+        logger.info("Logged in as %s (ID: %s)", bot.user, bot.user.id)
+        logger.info("Connected to %d guild(s)", len(bot.guilds))
+
+        # Sync slash commands with Discord so they appear in the UI.
+        synced = await bot.tree.sync()
+        logger.info("Synced %d slash command(s)", len(synced))
+
+    @bot.event
+    async def on_command_error(
+        ctx: commands.Context,  # type: ignore[type-arg]
+        error: commands.CommandError,
+    ) -> None:
+        """Global error handler for prefix commands."""
+        if isinstance(error, commands.CommandNotFound):
+            return  # silently ignore unknown prefix commands
+        logger.error("Unhandled command error: %s", error, exc_info=error)
+
+    return bot
+
+
+async def load_extensions(bot: commands.Bot) -> None:
+    """Dynamically load every cog in bot/commands/."""
+
+    # Each file in bot/commands/ that isn't __init__.py is treated as a cog.
+    cog_modules = [
+        "bot.commands.ping",
+        "bot.commands.hello",
+        "bot.commands.help",
+        "bot.commands.template",
+    ]
+
+    for module in cog_modules:
+        try:
+            await bot.load_extension(module)
+            logger.info("Loaded extension: %s", module)
+        except Exception:
+            logger.exception("Failed to load extension: %s", module)
+
+
+async def main() -> None:
+    """Async entry point — load extensions and start the bot."""
+
+    if not DISCORD_TOKEN:
+        logger.critical(
+            "DISCORD_TOKEN is not set. "
+            "Copy .env.example → .env and add your token."
+        )
+        sys.exit(1)
+
+    bot = create_bot()
+    await load_extensions(bot)
+
+    async with bot:
+        await bot.start(DISCORD_TOKEN)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
