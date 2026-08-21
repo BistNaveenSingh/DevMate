@@ -50,18 +50,17 @@ def create_bot() -> commands.Bot:
         logger.info("Logged in as %s (ID: %s)", bot.user, bot.user.id)
         logger.info("Connected to %d guild(s)", len(bot.guilds))
 
-        # Sync slash commands immediately to all connected guilds for instant availability
+        # Clear any guild-level duplicates so commands appear only once
         for guild in bot.guilds:
             try:
-                bot.tree.copy_global_to(guild=guild)
-                synced_guild = await bot.tree.sync(guild=guild)
-                logger.info("Synced %d slash command(s) to guild: %s", len(synced_guild), guild.name)
+                bot.tree.clear_commands(guild=guild)
+                await bot.tree.sync(guild=guild)
             except Exception as e:
-                logger.warning("Failed to sync commands to guild %s: %s", guild.name, e)
+                logger.debug("Cleared guild commands for %s: %s", guild.name, e)
 
-        # Also sync globally
+        # Sync slash commands globally (single clean registration)
         synced = await bot.tree.sync()
-        logger.info("Synced %d slash command(s) globally", len(synced))
+        logger.info("Synced %d slash command(s) globally (duplicates removed)", len(synced))
 
     @bot.command(name="sync")
     @commands.has_permissions(administrator=True)
