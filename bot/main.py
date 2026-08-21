@@ -50,9 +50,30 @@ def create_bot() -> commands.Bot:
         logger.info("Logged in as %s (ID: %s)", bot.user, bot.user.id)
         logger.info("Connected to %d guild(s)", len(bot.guilds))
 
-        # Sync slash commands with Discord so they appear in the UI.
+        # Sync slash commands immediately to all connected guilds for instant availability
+        for guild in bot.guilds:
+            try:
+                bot.tree.copy_global_to(guild=guild)
+                synced_guild = await bot.tree.sync(guild=guild)
+                logger.info("Synced %d slash command(s) to guild: %s", len(synced_guild), guild.name)
+            except Exception as e:
+                logger.warning("Failed to sync commands to guild %s: %s", guild.name, e)
+
+        # Also sync globally
         synced = await bot.tree.sync()
-        logger.info("Synced %d slash command(s)", len(synced))
+        logger.info("Synced %d slash command(s) globally", len(synced))
+
+    @bot.command(name="sync")
+    @commands.has_permissions(administrator=True)
+    async def sync_cmd(ctx: commands.Context) -> None:  # type: ignore[type-arg]
+        """Prefix command `!sync` to force instant command sync in the current server."""
+        if ctx.guild:
+            bot.tree.copy_global_to(guild=ctx.guild)
+            synced = await bot.tree.sync(guild=ctx.guild)
+            await ctx.send(f"✅ Instantly synced **{len(synced)}** slash command(s) to this server!")
+        else:
+            synced = await bot.tree.sync()
+            await ctx.send(f"✅ Synced **{len(synced)}** slash command(s) globally.")
 
     @bot.event
     async def on_command_error(
