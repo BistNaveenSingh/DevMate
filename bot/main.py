@@ -128,6 +128,11 @@ class HealthCheckHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"DevMate Bot is online!\n")
 
+    def do_HEAD(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+
     def log_message(self, format: str, *args: any) -> None:  # type: ignore[override]
         logger.debug(format, *args)
 

@@ -22,12 +22,19 @@ def test_health_check_server() -> None:
     time.sleep(0.1)
 
     try:
-        # Request health check
+        # Request health check (GET)
         url = f"http://127.0.0.1:{port}/"
         with urllib.request.urlopen(url, timeout=2.0) as response:
             assert response.status == 200
             content = response.read().decode("utf-8")
             assert "DevMate Bot is online!" in content
+
+        # Request health check (HEAD)
+        req = urllib.request.Request(url, method="HEAD")
+        with urllib.request.urlopen(req, timeout=2.0) as response:
+            assert response.status == 200
+            content = response.read()
+            assert len(content) == 0
     finally:
         # Clean up and shutdown
         server.shutdown()
