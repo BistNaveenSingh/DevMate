@@ -9,6 +9,8 @@ import asyncio
 import logging
 import os
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import discord
 from discord.ext import commands
@@ -117,6 +119,30 @@ async def load_extensions(bot: commands.Bot) -> None:
             logger.exception("Failed to load extension: %s", module)
 
 
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    """Simple HTTP request handler that responds with 200 OK for Render's port checks."""
+
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"DevMate Bot is online!\n")
+
+    def log_message(self, format: str, *args: any) -> None:  # type: ignore[override]
+        logger.debug(format, *args)
+
+
+def start_health_check_server() -> None:
+    """Run a dummy health check server on the specified PORT for Render.com."""
+    port = int(os.getenv("PORT", "3000"))
+    try:
+        server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+        logger.info("📡 Render Port Binder: Listening on port %d", port)
+        server.serve_forever()
+    except Exception as e:
+        logger.error("Failed to start health check server: %s", e)
+
+
 async def main() -> None:
     """Async entry point — initialize database, load extensions, and start the bot."""
 
@@ -126,6 +152,9 @@ async def main() -> None:
             "Copy .env.example → .env and add your token."
         )
         sys.exit(1)
+
+    # Start health check server in a background daemon thread for Render port binding
+    threading.Thread(target=start_health_check_server, daemon=True).start()
 
     from bot.services.database import db
 
