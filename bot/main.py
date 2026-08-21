@@ -31,9 +31,10 @@ logger = logging.getLogger("devmate")
 def create_bot() -> commands.Bot:
     """Create and configure the DevMate bot instance."""
 
-    # We only need the default intents for slash-command bots.
+    # Default intents + message content + server members intent for welcome greetings.
     intents = discord.Intents.default()
     intents.message_content = True  # needed if we ever read message text
+    intents.members = True          # needed for on_member_join and member role assignment
 
     bot = commands.Bot(
         command_prefix="!",           # fallback prefix (we use slash commands)
@@ -67,14 +68,14 @@ def create_bot() -> commands.Bot:
 
 
 async def load_extensions(bot: commands.Bot) -> None:
-    """Dynamically load every cog in bot/commands/."""
+    """Dynamically load every cog in bot/commands/ and bot/events/."""
 
-    # Each file in bot/commands/ that isn't __init__.py is treated as a cog.
     cog_modules = [
         "bot.commands.ping",
         "bot.commands.hello",
         "bot.commands.help",
         "bot.commands.template",
+        "bot.events.welcome",
     ]
 
     for module in cog_modules:

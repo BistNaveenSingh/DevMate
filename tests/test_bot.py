@@ -34,6 +34,7 @@ async def test_load_extensions_succeeds(bot):
     assert "hello" in cog_names
     assert "help" in cog_names
     assert "templatecog" in cog_names
+    assert "welcome" in cog_names
 
 
 @pytest.mark.asyncio
@@ -46,3 +47,4 @@ async def test_slash_commands_registered(bot):
     assert "hello" in command_names
     assert "help" in command_names
     assert "template" in command_names
+    assert "testwelcome" in command_names
