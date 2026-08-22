@@ -84,7 +84,16 @@ class TemplateCog(commands.Cog):
                 )
                 return
 
-            await interaction.response.defer(thinking=True)
+            try:
+                await interaction.response.defer(thinking=True)
+            except discord.HTTPException as exc:
+                if exc.code == 40060:
+                    logger.error(
+                        "Template interaction was already acknowledged. "
+                        "Check that only one bot instance is using this token."
+                    )
+                    return
+                raise
 
             try:
                 file_bytes = await template_file.read()
@@ -117,13 +126,26 @@ class TemplateCog(commands.Cog):
             # Keep current channel from being deleted mid-process if we can
             current_ch_id = interaction.channel.id if interaction.channel else None
 
-            stats = await TemplateService.apply_template(
-                guild=interaction.guild,
-                template_data=data,
-                wipe_first=wipe_first,
-                keep_channel_id=current_ch_id,
-                progress_callback=progress_update,
-            )
+            try:
+                stats = await TemplateService.apply_template(
+                    guild=interaction.guild,
+                    template_data=data,
+                    wipe_first=wipe_first,
+                    keep_channel_id=current_ch_id,
+                    progress_callback=progress_update,
+                )
+            except Exception as exc:
+                logger.exception("Template apply failed for guild %s", interaction.guild.id)
+                failure_embed = discord.Embed(
+                    title="❌ Server Template Failed",
+                    description=f"The template could not be completed: `{exc}`",
+                    color=discord.Color.red(),
+                )
+                try:
+                    await status_msg.edit(embed=failure_embed)
+                except discord.HTTPException:
+                    await interaction.followup.send(embed=failure_embed)
+                return
 
             result_embed = discord.Embed(
                 title="✅ Server Template Applied Successfully!",

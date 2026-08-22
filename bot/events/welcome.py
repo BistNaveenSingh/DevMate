@@ -222,12 +222,23 @@ class Welcome(commands.Cog):
         member: Optional[discord.Member] = None,
     ) -> None:
         """Slash command to preview the welcome card without needing a new join."""
+        try:
+            await interaction.response.defer()
+        except discord.HTTPException as exc:
+            if exc.code == 40060:
+                logger.error(
+                    "Test welcome interaction was already acknowledged. "
+                    "Check that only one bot instance is using this token."
+                )
+                return
+            raise
+
         target_member = member or (
             interaction.user if isinstance(interaction.user, discord.Member) else None
         )
 
         if not interaction.guild or not target_member:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "❌ This command must be used within a server.",
                 ephemeral=True,
             )
@@ -237,7 +248,7 @@ class Welcome(commands.Cog):
         simulated_roles = [default_role] if default_role else []
 
         embed = create_welcome_embed(target_member, interaction.guild, simulated_roles)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             content=f"Previewing welcome card for {target_member.mention}:",
             embed=embed,
         )
