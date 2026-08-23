@@ -1,6 +1,9 @@
 # Environment secrets
 .env
 
+# Personal docs (kept local only)
+USER_GUIDE.md
+
 # Python
 __pycache__/
 *.py[cod]
