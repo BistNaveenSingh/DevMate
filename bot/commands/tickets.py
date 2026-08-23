@@ -3,8 +3,10 @@ DevMate — Support & Ticketing System.
 
 Features:
 - Interactive ticket panel creation (`/ticket_panel`).
-- Dynamic private channel provisioning per ticket.
-- Ticket control buttons: Close, Claim, Transcribe.
+- Dynamic private channel provisioning per ticket (staff role + category
+  pulled from the /setup wizard when configured).
+- Ticket control buttons: Close (with reason), Claim, Transcribe.
+- Auto transcript on close, delivered to the audit-log channel.
 - Complete open-to-close database auditing.
 """
 
@@ -18,12 +20,31 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.services.database import db
+from bot.utils import ui_kit
 
 logger = logging.getLogger("devmate.tickets")
 
-COLOR_PRIMARY = discord.Color.from_rgb(52, 152, 219)
-COLOR_SUCCESS = discord.Color.from_rgb(46, 204, 113)
-COLOR_DANGER = discord.Color.from_rgb(231, 76, 60)
+
+class CloseReasonModal(discord.ui.Modal):
+    """Collect an optional closing reason before archiving."""
+
+    reason = discord.ui.TextInput(
+        label="Closing Reason",
+        placeholder="e.g. Issue resolved",
+        required=False,
+        max_length=200,
+        style=discord.TextStyle.paragraph,
+    )
+
+    def __init__(self, controls: "TicketControls") -> None:
+        super().__init__(title="🔒 Close Ticket")
+        self.controls = controls
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_message(
+            embed=ui_kit.success_embed("Closing Ticket…", "Generating transcript and archiving in **5 seconds**."),
+        )
+        await self.controls.finalize_close(interaction, str(self.reason.value or "No reason provided"))
 
 
 class TicketControls(discord.ui.View):
@@ -32,26 +53,46 @@ class TicketControls(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Claim Ticket", style=discord.ButtonStyle.primary, emoji="🙋", custom_id="ticket_claim")
+    @discord.ui.button(label="Claim", style=discord.ButtonStyle.primary, emoji="🙋", custom_id="ticket_claim")
     async def claim(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         """Staff claims the ticket."""
-        if not interaction.channel:
+        if not interaction.channel or not isinstance(interaction.user, discord.Member):
             return
+        if not (interaction.user.guild_permissions.manage_guild or interaction.user.guild_permissions.administrator):
+            settings = await db.get_guild_settings(interaction.guild.id)
+            staff_role_id = settings.get("staff_role_id")
+            has_staff = staff_role_id and any(r.id == staff_role_id for r in interaction.user.roles)
+            if not has_staff:
+                await interaction.response.send_message(
+                    embed=ui_kit.error_embed("Staff Only", "Only support staff can claim tickets."),
+                    ephemeral=True,
+                )
+                return
+
         await db.claim_ticket(interaction.channel.id, interaction.user.id)
         button.disabled = True
         button.label = f"Claimed by {interaction.user.display_name}"
         await interaction.response.edit_message(view=self)
-        await interaction.channel.send(f"🙋 {interaction.user.mention} has claimed this ticket and will assist you shortly.")
+        e = ui_kit.info_embed(
+            "🙋 Ticket Claimed",
+            f"{interaction.user.mention} has claimed this ticket and will assist you shortly.",
+            guild=interaction.guild,
+        )
+        await interaction.channel.send(embed=e)
 
-    @discord.ui.button(label="Save Transcript", style=discord.ButtonStyle.secondary, emoji="📄", custom_id="ticket_transcript")
+    @discord.ui.button(label="Transcript", style=discord.ButtonStyle.secondary, emoji="📄", custom_id="ticket_transcript")
     async def transcript(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        """Generate and export text transcript of ticket conversation."""
+        """Generate and export a text transcript of the ticket conversation."""
         if not isinstance(interaction.channel, discord.TextChannel):
             return
 
         await interaction.response.defer()
-        lines = [f"=== TRANSCRIPT FOR {interaction.channel.name.upper()} ===", f"Exported: {datetime.now(timezone.utc).isoformat()}", ""]
 
+        lines = [
+            f"=== TRANSCRIPT FOR {interaction.channel.name.upper()} ===",
+            f"Exported: {datetime.now(timezone.utc).isoformat()}",
+            "",
+        ]
         async for msg in interaction.channel.history(limit=500, oldest_first=True):
             ts = msg.created_at.strftime("%Y-%m-%d %H:%M:%S")
             lines.append(f"[{ts}] {msg.author} ({msg.author.id}): {msg.clean_content}")
@@ -60,19 +101,80 @@ class TicketControls(discord.ui.View):
 
         buffer = io.BytesIO("\n".join(lines).encode("utf-8"))
         file = discord.File(fp=buffer, filename=f"transcript-{interaction.channel.name}.txt")
-        await interaction.followup.send("📄 **Ticket Transcript Generated:**", file=file)
+        await interaction.followup.send(
+            embed=ui_kit.success_embed("Transcript Generated", "Full conversation exported above."),
+            file=file,
+        )
 
-    @discord.ui.button(label="Close Ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="ticket_close")
+    @discord.ui.button(label="Close", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="ticket_close")
     async def close(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        """Close and archive the ticket channel."""
-        if not isinstance(interaction.channel, discord.TextChannel) or not interaction.guild:
+        """Open the close-reason modal."""
+        await interaction.response.send_modal(CloseReasonModal(self))
+
+    async def finalize_close(self, interaction: discord.Interaction, reason: str) -> None:
+        """Archive the ticket: DB update → transcript → log → delete channel."""
+        channel = interaction.channel
+        guild = interaction.guild
+        if not isinstance(channel, discord.TextChannel) or not guild:
             return
 
-        await interaction.response.send_message("🔒 Closing ticket in 5 seconds...")
-        await db.close_ticket(interaction.channel.id)
+        await db.close_ticket(channel.id)
+        ticket = await db.get_ticket_by_channel(channel.id)
+        opener_id = ticket.get("user_id") if ticket else None
+
+        # Build transcript
+        lines = [
+            f"=== TRANSCRIPT FOR {channel.name.upper()} ===",
+            f"Closed by: {interaction.user} — Reason: {reason}",
+            f"Exported: {datetime.now(timezone.utc).isoformat()}",
+            "",
+        ]
+        async for msg in channel.history(limit=500, oldest_first=True):
+            ts = msg.created_at.strftime("%Y-%m-%d %H:%M:%S")
+            lines.append(f"[{ts}] {msg.author} ({msg.author.id}): {msg.clean_content}")
+            for att in msg.attachments:
+                lines.append(f"    [Attachment: {att.url}]")
+        buffer = io.BytesIO("\n".join(lines).encode("utf-8"))
+
+        opener_line = f"<@{opener_id}>" if opener_id else "*unknown*"
+        archive = discord.Embed(
+            title=f"🎫 Ticket Archived — #{channel.name}",
+            description=(
+                f"**Closed By:** {interaction.user.mention}\n"
+                f"**Reason:** {reason}\n"
+                f"**Opener:** {opener_line}"
+            ),
+            color=ui_kit.COLOR_WARNING,
+            timestamp=discord.utils.utcnow(),
+        )
+        ui_kit.brand_footer(archive, guild)
+
+        from bot.events.audit_logger import resolve_log_channel  # lazy import avoids cycles
+
+        log_channel = await resolve_log_channel(guild)
+
+        try:
+            if log_channel:
+                await log_channel.send(
+                    embed=archive, file=discord.File(fp=buffer, filename=f"transcript-{channel.name}.txt")
+                )
+            elif opener_id:
+                opener = guild.get_member(opener_id)
+                if opener:
+                    buffer.seek(0)
+                    await opener.send(
+                        embed=ui_kit.success_embed(
+                            f"Ticket Closed — {channel.name}",
+                            f"Reason: *{reason}*\nYour transcript is attached.",
+                        ),
+                        file=discord.File(fp=buffer, filename=f"transcript-{channel.name}.txt"),
+                    )
+        except Exception as err:
+            logger.debug("Ticket archive delivery failed: %s", err)
+
         await discord.utils.sleep_until(discord.utils.utcnow() + discord.utils.timedelta(seconds=5))
         try:
-            await interaction.channel.delete(reason=f"Ticket closed by {interaction.user}")
+            await channel.delete(reason=f"Ticket closed by {interaction.user} — {reason}")
         except Exception as e:
             logger.error("Failed to delete ticket channel: %s", e)
 
@@ -88,50 +190,92 @@ class TicketOpenButton(discord.ui.View):
         """Create private channel for user support."""
         if not interaction.guild or not isinstance(interaction.user, discord.Member):
             return
+        guild = interaction.guild
+        user = interaction.user
 
-        # Check if user already has an active ticket channel in this guild
-        existing = discord.utils.get(interaction.guild.text_channels, name=f"ticket-{interaction.user.name.lower()}")
+        existing = discord.utils.get(guild.text_channels, name=f"ticket-{user.name.lower()[:15]}")
         if existing:
-            await interaction.response.send_message(f"⚠️ You already have an open ticket in {existing.mention}!", ephemeral=True)
+            await interaction.response.send_message(
+                embed=ui_kit.warning_embed("Already Open", f"You already have an open ticket: {existing.mention}"),
+                ephemeral=True,
+            )
             return
 
         await interaction.response.defer(ephemeral=True)
 
-        # Overwrites: Only the ticket creator, bot, and administrators can see it
+        settings = await db.get_guild_settings(guild.id)
+
         overwrites = {
-            interaction.guild.default_role: discord.PermissionOverwrite(read_messages=False),
-            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True),
-            interaction.guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True),
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            user: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True),
+            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True),
         }
 
-        channel_name = f"ticket-{interaction.user.name.lower()[:15]}"
-        try:
-            ticket_channel = await interaction.guild.create_text_channel(
-                name=channel_name,
-                overwrites=overwrites,
-                reason=f"Support ticket created by {interaction.user}",
+        staff_role = None
+        staff_role_id = settings.get("staff_role_id")
+        if staff_role_id:
+            staff_role = guild.get_role(staff_role_id)
+        if staff_role:
+            overwrites[staff_role] = discord.PermissionOverwrite(
+                read_messages=True, send_messages=True, attach_files=True
             )
-            await db.create_ticket(interaction.guild.id, ticket_channel.id, interaction.user.id)
+
+        category = None
+        cat_id = settings.get("ticket_category_id")
+        if cat_id:
+            candidate = guild.get_channel(cat_id)
+            if isinstance(candidate, discord.CategoryChannel):
+                category = candidate
+
+        channel_name = f"ticket-{user.name.lower()[:15]}"
+        try:
+            ticket_channel = await guild.create_text_channel(
+                name=channel_name,
+                category=category,
+                overwrites=overwrites,
+                reason=f"Support ticket created by {user}",
+            )
+            await db.create_ticket(guild.id, ticket_channel.id, user.id)
+
+            staff_note = (
+                f"\n👥 **Staff:** members with {staff_role.mention} can see this channel."
+                if staff_role
+                else "\n👥 **Staff:** administrators can access this channel."
+            )
 
             welcome_embed = discord.Embed(
                 title=f"🎫 Support Ticket — #{ticket_channel.name}",
                 description=(
-                    f"Hello {interaction.user.mention}! Welcome to your private support channel.\n\n"
-                    "Please describe your issue, question, or request in detail, and a staff member will be with you shortly.\n\n"
-                    "**Staff Controls:** Use the buttons below to claim, transcribe, or close this ticket."
+                    f"Hello {user.mention}! Welcome to your private support channel.\n\n"
+                    "Please describe your issue, question, or request in detail, "
+                    "and a staff member will be with you shortly.\n"
+                    f"{staff_note}"
                 ),
-                color=COLOR_PRIMARY,
+                color=ui_kit.COLOR_PRIMARY,
                 timestamp=discord.utils.utcnow(),
             )
-            welcome_embed.set_footer(text="DevMate Support Operations")
+            ui_kit.brand_footer(welcome_embed, guild, text="DevMate Support Desk")
 
-            await ticket_channel.send(content=f"{interaction.user.mention}", embed=welcome_embed, view=TicketControls())
-            await interaction.followup.send(f"✅ Your ticket has been created: {ticket_channel.mention}", ephemeral=True)
+            await ticket_channel.send(content=f"{user.mention}", embed=welcome_embed, view=TicketControls())
+            await interaction.followup.send(
+                embed=ui_kit.success_embed("Ticket Created", f"Head over to {ticket_channel.mention}."),
+                ephemeral=True,
+            )
         except discord.Forbidden:
-            await interaction.followup.send("❌ Bot lacks permissions to create private channels.", ephemeral=True)
+            await interaction.followup.send(
+                embed=ui_kit.error_embed(
+                    "Missing Permissions",
+                    "I couldn't create the private channel.",
+                    hint="Grant me **Manage Channels** and place my role above the staff role.",
+                ),
+                ephemeral=True,
+            )
         except Exception as e:
             logger.exception("Failed to create ticket: %s", e)
-            await interaction.followup.send(f"❌ Failed to create ticket channel: {e}", ephemeral=True)
+            await interaction.followup.send(
+                embed=ui_kit.error_embed("Ticket Failed", f"Unexpected error: `{e}`"),
+                ephemeral=True,
+            )
 
 
 class Tickets(commands.Cog):
@@ -140,6 +284,10 @@ class Tickets(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
+    async def cog_load(self) -> None:
+        """Make public panel buttons persistent across restarts."""
+        self.bot.add_view(TicketOpenButton())
+
     @app_commands.command(name="ticket_panel", description="Deploy an interactive support ticket panel in a channel.")
     @app_commands.describe(
         channel="Channel to post the ticket panel",
@@ -147,6 +295,7 @@ class Tickets(commands.Cog):
         description="Custom panel description",
     )
     @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.guild_only()
     async def ticket_panel(
         self,
         interaction: discord.Interaction,
@@ -158,17 +307,20 @@ class Tickets(commands.Cog):
         if not interaction.guild:
             return
 
-        embed = discord.Embed(
-            title=title,
-            description=description,
-            color=COLOR_PRIMARY,
-        )
-        if interaction.guild.icon:
-            embed.set_thumbnail(url=interaction.guild.icon.url)
-        embed.set_footer(text="DevMate Support Desk")
+        settings = await db.get_guild_settings(interaction.guild.id)
+        staff_role_id = settings.get("staff_role_id")
 
-        await channel.send(embed=embed, view=TicketOpenButton())
-        await interaction.response.send_message(f"✅ Ticket panel deployed to {channel.mention}!", ephemeral=True)
+        e = ui_kit.panel_embed(interaction.guild, title or "Support & Assistance Hub", description or "", emoji="")
+        extra = ""
+        if staff_role_id:
+            extra = f"\n\n🎫 Tickets are handled by <@&{staff_role_id}>."
+            e.description = (e.description or "") + extra
+
+        await channel.send(embed=e, view=TicketOpenButton())
+        await interaction.response.send_message(
+            embed=ui_kit.success_embed("Panel Deployed", f"Live in {channel.mention}!"),
+            ephemeral=True,
+        )
 
 
 async def setup(bot: commands.Bot) -> None:

@@ -3,25 +3,30 @@ DevMate — AutoMod, Spam Protection & Member Verification.
 
 Features:
 - Phishing link detection and Discord invite link blocker.
-- Word filter and anti-flood spam protection.
-- Interactive Button & Modal Member Verification flow.
+- Anti-flood spam protection.
+- Per-guild feature toggles + exempt role via the /setup wizard or DB.
+- Persistent verification panels that survive bot restarts.
 """
 
 import collections
 import logging
 import re
 import time
-from typing import Dict, List, Optional
+from typing import Dict
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from bot.services.database import db
+from bot.utils import ui_kit
 
 logger = logging.getLogger("devmate.automod")
 
-INVITE_REGEX = re.compile(r"(?:https?://)?(?:www\.)?(?:discord\.(?:gg|io|me|li)|discord(?:app)?\.com/invite)/[a-zA-Z0-9]+", re.IGNORECASE)
+INVITE_REGEX = re.compile(
+    r"(?:https?://)?(?:www\.)?(?:discord\.(?:gg|io|me|li)|discord(?:app)?\.com/invite)/[a-zA-Z0-9]+",
+    re.IGNORECASE,
+)
 PHISHING_REGEX = re.compile(r"(?:steamcomminuty|discord-nitro|free-nitro|dlscord|gift-discord)", re.IGNORECASE)
 
 # Rate limiting for anti-spam: max 5 messages per 4 seconds per user per channel
@@ -48,22 +53,38 @@ class VerificationButton(discord.ui.View):
 
         role = interaction.guild.get_role(self.role_id)
         if not role:
-            await interaction.response.send_message("❌ Verification role not found in server.", ephemeral=True)
+            await interaction.response.send_message(
+                embed=ui_kit.error_embed("Verification Unavailable", "The verification role no longer exists."),
+                ephemeral=True,
+            )
             return
 
         if role in interaction.user.roles:
-            await interaction.response.send_message("✅ You are already verified!", ephemeral=True)
+            await interaction.response.send_message(
+                embed=ui_kit.success_embed("Already Verified", "You're all set — welcome aboard!"),
+                ephemeral=True,
+            )
             return
 
         try:
             await interaction.user.add_roles(role, reason="DevMate Member Verification Passed")
             await interaction.response.send_message(
-                f"🎉 Welcome {interaction.user.mention}! You have been verified and granted the {role.mention} role.",
+                embed=ui_kit.success_embed(
+                    f"Welcome, {interaction.user.display_name}!",
+                    f"You're verified — {role.mention} unlocked. Enjoy your stay!",
+                ),
                 ephemeral=True,
             )
             await db.track_event(interaction.guild.id, "member_verified", f"User {interaction.user} verified")
         except discord.Forbidden:
-            await interaction.response.send_message("❌ Bot lacks permission to assign the verification role.", ephemeral=True)
+            await interaction.response.send_message(
+                embed=ui_kit.error_embed(
+                    "Verification Failed",
+                    "I couldn't assign the role.",
+                    hint="Ask an admin to move my highest role above it and grant **Manage Roles**.",
+                ),
+                ephemeral=True,
+            )
 
 
 class AutoMod(commands.Cog):
@@ -71,25 +92,48 @@ class AutoMod(commands.Cog):
 
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
+        self._views_registered = False
 
+    async def cog_load(self) -> None:
+        """Re-register persistent verification buttons for every configured guild."""
+        try:
+            rows = await db.fetch_all(
+                "SELECT DISTINCT verify_role_id FROM guild_settings WHERE verify_role_id IS NOT NULL"
+            )
+            for row in rows:
+                self.bot.add_view(VerificationButton(role_id=int(row["verify_role_id"])))
+            self._views_registered = True
+        except Exception:
+            logger.exception("Failed to restore verification panels")
+
+    # ── Message screening ────────────────────────────────────────────────────
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
         """Inspect messages for spam, invites, and phishing threats."""
         if message.author.bot or not message.guild or not isinstance(message.author, discord.Member):
             return
 
-        # Skip administrators / manage_messages staff
+        # Skip administrators / staff
         if message.author.guild_permissions.manage_messages:
+            return
+
+        settings = await db.get_guild_settings(message.guild.id)
+
+        exempt_role_id = settings.get("exempt_role_id")
+        if exempt_role_id and any(r.id == exempt_role_id for r in message.author.roles):
             return
 
         content = message.content or ""
 
         # ── 1. Phishing & Malicious Link Filter ─────────────────────────────
-        if PHISHING_REGEX.search(content):
+        if settings.get("automod_phishing", 1) and PHISHING_REGEX.search(content):
             try:
                 await message.delete()
                 await message.channel.send(
-                    f"🛡️ {message.author.mention}, your message was removed due to a detected **phishing link**.",
+                    embed=ui_kit.warning_embed(
+                        "Phishing Blocked",
+                        f"{message.author.mention}, that message contained a **known phishing pattern** and was removed.",
+                    ),
                     delete_after=6,
                 )
                 await db.track_event(message.guild.id, "automod_phishing_block", f"Blocked from {message.author}")
@@ -98,11 +142,14 @@ class AutoMod(commands.Cog):
                 pass
 
         # ── 2. Unauthorized Discord Invite Blocker ──────────────────────────
-        if INVITE_REGEX.search(content):
+        if settings.get("automod_invites", 1) and INVITE_REGEX.search(content):
             try:
                 await message.delete()
                 await message.channel.send(
-                    f"🚫 {message.author.mention}, posting invite links to external servers is not allowed.",
+                    embed=ui_kit.warning_embed(
+                        "Invite Blocked",
+                        f"{message.author.mention}, posting links to other servers isn't allowed here.",
+                    ),
                     delete_after=6,
                 )
                 await db.track_event(message.guild.id, "automod_invite_block", f"Blocked from {message.author}")
@@ -111,18 +158,19 @@ class AutoMod(commands.Cog):
                 pass
 
         # ── 3. Anti-Spam Flood Limiter ──────────────────────────────────────
-        now = time.time()
-        user_history = MESSAGE_HISTORY[message.author.id]
-        user_history.append(now)
+        if settings.get("automod_spam", 1):
+            now = time.time()
+            user_history = MESSAGE_HISTORY[message.author.id]
+            user_history.append(now)
 
-        if len(user_history) >= 5:
-            # Check time difference between oldest of the 5 and now
-            time_diff = now - user_history[-5]
-            if time_diff < 4.0:  # 5 messages in under 4 seconds
+            if len(user_history) >= 5 and (now - user_history[-5]) < 4.0:
                 try:
                     await message.delete()
                     await message.channel.send(
-                        f"⚠️ {message.author.mention}, you are sending messages too quickly! Please slow down.",
+                        embed=ui_kit.warning_embed(
+                            "Slow Down",
+                            f"{message.author.mention}, you're sending messages too quickly!",
+                        ),
                         delete_after=5,
                     )
                     await db.track_event(message.guild.id, "automod_spam_throttle", f"Throttled {message.author}")
@@ -130,40 +178,61 @@ class AutoMod(commands.Cog):
                 except Exception:
                     pass
 
-    # ── 4. /setup_verification ──────────────────────────────────────────────
+    # ── /setup_verification ─────────────────────────────────────────────────
     @app_commands.command(name="setup_verification", description="Deploy an interactive member verification panel.")
     @app_commands.describe(
         channel="Channel to post the verification panel",
         role="Role to grant upon successful verification",
     )
     @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.guild_only()
     async def setup_verification(
         self,
         interaction: discord.Interaction,
         channel: discord.TextChannel,
         role: discord.Role,
     ) -> None:
-        """Post a persistent verification panel."""
+        """Post a persistent verification panel and remember it across restarts."""
         if not interaction.guild:
             return
 
-        embed = discord.Embed(
-            title="🛡️ Server Member Verification",
-            description=(
+        if role.is_default() or role.managed:
+            await interaction.response.send_message(
+                embed=ui_kit.error_embed(
+                    "Invalid Role",
+                    "Pick a normal server role — not @everyone or a bot/integration role.",
+                ),
+                ephemeral=True,
+            )
+            return
+
+        await db.set_guild_setting(interaction.guild.id, "verify_role_id", role.id)
+        await db.set_guild_setting(interaction.guild.id, "verify_channel_id", channel.id)
+
+        e = ui_kit.panel_embed(
+            interaction.guild,
+            "Server Member Verification",
+            (
                 f"Welcome to **{interaction.guild.name}**!\n\n"
-                "To access channels and participate in the community, click the **Verify Now** button below.\n\n"
+                "To access channels and participate in the community, click the "
+                "**Verify Now** button below.\n\n"
                 f"• Grants Role: {role.mention}\n"
                 "• Protects against automated raids and spam."
             ),
-            color=discord.Color.from_rgb(46, 204, 113),
+            emoji="🛡️",
         )
-        if interaction.guild.icon:
-            embed.set_thumbnail(url=interaction.guild.icon.url)
-        embed.set_footer(text="DevMate Security & Member Protection")
 
         view = VerificationButton(role_id=role.id)
-        await channel.send(embed=embed, view=view)
-        await interaction.response.send_message(f"✅ Verification panel sent to {channel.mention}!", ephemeral=True)
+        self.bot.add_view(view)  # ensure this exact instance is persistent too
+        await channel.send(embed=e, view=view)
+        await interaction.response.send_message(
+            embed=ui_kit.success_embed(
+                "Verification Panel Live",
+                f"Deployed in {channel.mention} — grants {role.mention}.\n"
+                "It will now survive restarts automatically.",
+            ),
+            ephemeral=True,
+        )
 
 
 async def setup(bot: commands.Bot) -> None:

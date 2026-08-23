@@ -59,7 +59,8 @@ def test_find_default_role_by_name():
         assert role == mock_role_1
 
 
-def test_create_welcome_embed_formatting():
+@pytest.mark.asyncio
+async def test_create_welcome_embed_formatting():
     """Embed should contain matching title, member count, join date, and roles assigned."""
     mock_guild = MagicMock(spec=discord.Guild)
     mock_guild.name = "Pritam 999"
@@ -74,7 +75,11 @@ def test_create_welcome_embed_formatting():
     assigned_role = MagicMock(spec=discord.Role)
     assigned_role.name = "GrindLens user"
 
-    embed = create_welcome_embed(mock_member, mock_guild, assigned_roles=[assigned_role])
+    with patch.dict("os.environ", {}, clear=True), patch(
+        "bot.services.database.Database.get_guild_settings",
+        new=AsyncMock(return_value={}),
+    ):
+        embed = await create_welcome_embed(mock_member, mock_guild, assigned_roles=[assigned_role])
 
     assert embed.title == "WELCOME TO PRITAM 999!"
     assert "<@1483409594918375497>" in embed.description
@@ -130,7 +135,10 @@ async def test_on_member_join_assigns_role_and_sends_embed():
     mock_member.display_avatar.url = "https://cdn.discordapp.com/avatar.png"
     mock_member.add_roles = AsyncMock()
 
-    with patch.dict("os.environ", {}, clear=True):
+    with patch.dict("os.environ", {}, clear=True), patch(
+        "bot.services.database.Database.get_guild_settings",
+        new=AsyncMock(return_value={}),
+    ):
         await cog.on_member_join(mock_member)
 
         mock_member.add_roles.assert_called_once_with(

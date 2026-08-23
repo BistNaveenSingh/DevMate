@@ -1,0 +1,197 @@
+[
+  {
+    "title": "Two Sum",
+    "difficulty": "Easy",
+    "tags": ["arrays", "hashmap"],
+    "statement": "Given an array of integers and a target value, return the INDICES of the two numbers that add up to the target. Each input has exactly one solution, and you may not use the same element twice.",
+    "examples": "Input: nums=[2,7,11,15], target=9 → Output: [0,1] because 2+7=9.\nInput: nums=[3,2,4], target=6 → Output: [1,2].",
+    "constraints": "2 <= len(nums) <= 10^4. Exactly one valid answer exists.",
+    "hints": [
+      "Brute force checks every pair in O(n²) — can you remember what you've already seen?",
+      "A hashmap mapping value → index lets you check 'target − num' in O(1).",
+      "One pass: for each num, first look up its complement, then store it."
+    ]
+  },
+  {
+    "title": "Valid Parentheses",
+    "difficulty": "Easy",
+    "tags": ["strings", "stack"],
+    "statement": "Given a string containing only the characters ( ) [ ] { }, determine if the input is valid: brackets must close in the correct order and every opening bracket needs a matching closing bracket of the same type.",
+    "examples": "Input: '()[]{}' → true. Input: '(]' → false. Input: '([)]' → false. Input: '{[]}' → true.",
+    "constraints": "0 <= length <= 10^4.",
+    "hints": [
+      "Think about the MOST RECENTLY opened bracket — which structure tracks 'most recent'?",
+      "Push opening brackets; on a closing bracket, the stack top must be its matching opener.",
+      "Valid at the end ⇔ the stack is empty."
+    ]
+  },
+  {
+    "title": "Reverse String In Place",
+    "difficulty": "Easy",
+    "tags": ["strings", "two-pointer"],
+    "statement": "Write a function that reverses a string (or char array) IN PLACE using O(1) extra space. Explain why your approach uses constant memory.",
+    "examples": "Input: ['h','e','l','l','o'] → Output: ['o','l','l','e','h'].",
+    "constraints": "Modify in place; no slicing tricks like s[::-1] if solving in an interview setting.",
+    "hints": [
+      "Two pointers can swap from both ends moving inward.",
+      "Swap left and right characters, then move both pointers toward the center.",
+      "Stop when the pointers meet or cross — that's n/2 swaps."
+    ]
+  },
+  {
+    "title": "FizzBuzz",
+    "difficulty": "Easy",
+    "tags": ["loops", "basics"],
+    "statement": "Print numbers 1 to n, but multiples of 3 print 'Fizz', multiples of 5 print 'Buzz', and multiples of BOTH print 'FizzBuzz'.",
+    "examples": "n=15 → 1, 2, Fizz, 4, Buzz, Fizz, 7, 8, Fizz, Buzz, 11, Fizz, 13, 14, FizzBuzz.",
+    "constraints": "1 <= n <= 10^4.",
+    "hints": [
+      "Check divisibility with the modulo operator %.",
+      "Order matters: test the combined case (i % 15 == 0) FIRST.",
+      "Alternatively build the output string by concatenating 'Fizz' and 'Buzz' pieces."
+    ]
+  },
+  {
+    "title": "Valid Palindrome",
+    "difficulty": "Easy",
+    "tags": ["strings", "two-pointer"],
+    "statement": "Given a string, determine whether it reads the same forwards and backwards, ignoring case and all non-alphanumeric characters.",
+    "examples": "Input: 'A man, a plan, a canal: Panama' → true. Input: 'race a car' → false.",
+    "constraints": "Consider empty strings as valid palindromes.",
+    "hints": [
+      "Normalize first: keep only alphanumerics, lowercased.",
+      "Compare the cleaned string to its reverse — O(n) space but simple.",
+      "O(1)-space alternative: two pointers skipping non-alphanumerics."
+    ]
+  },
+  {
+    "title": "Valid Anagram",
+    "difficulty": "Easy",
+    "tags": ["strings", "hashmap"],
+    "statement": "Given two strings s and t, return true if t is an anagram of s (same letters, different order).",
+    "examples": "Input: s='anagram', t='nagaram' → true. Input: s='rat', t='car' → false.",
+    "constraints": "Lowercase letters only; lengths may differ (then answer is false).",
+    "hints": [
+      "Sorting both strings gives a trivial O(n log n) solution.",
+      "Counting beats sorting: one array/dict of 26 counters.",
+      "Increment counts for s, decrement for t; all zeros ⇒ anagram."
+    ]
+  },
+  {
+    "title": "Best Time to Buy and Sell Stock",
+    "difficulty": "Easy",
+    "tags": ["arrays", "greedy"],
+    "statement": "prices[i] is a stock's price on day i. Choose ONE day to buy and a LATER day to sell to maximize profit. Return the maximum profit, or 0 if no profitable trade exists.",
+    "examples": "Input: [7,1,5,3,6,4] → 5 (buy at 1, sell at 6). Input: [7,6,4,3,1] → 0.",
+    "constraints": "1 <= len(prices) <= 10^5.",
+    "hints": [
+      "Brute force compares every buy/sell pair — too slow.",
+      "Track the minimum price seen SO FAR as you scan.",
+      "At each price, profit candidate = current price − min_so_far; keep the max."
+    ]
+  },
+  {
+    "title": "Missing Number",
+    "difficulty": "Easy",
+    "tags": ["arrays", "math"],
+    "statement": "An array holds n DISTINCT numbers taken from 0..n with exactly one missing. Find the missing number in O(n) time.",
+    "examples": "Input: [3,0,1] → 2. Input: [0,1] → 2 is absent... wait, n=2 range 0..2 → answer 2.",
+    "constraints": "Try to achieve O(1) extra space.",
+    "hints": [
+      "The sum of 0..n is n*(n+1)/2 — compare with the actual sum.",
+      "XOR works too: x ^ x = 0, so XOR all indices and values together.",
+      "Both approaches leave exactly the missing number behind."
+    ]
+  },
+  {
+    "title": "Majority Element",
+    "difficulty": "Easy",
+    "tags": ["arrays", "voting"],
+    "statement": "Find the element appearing MORE than ⌊n/2⌋ times in an array. You may assume it always exists.",
+    "examples": "Input: [3,2,3] → 3. Input: [2,2,1,1,1,2,2] → 2.",
+    "constraints": "Can you do it in O(n) time and O(1) space?",
+    "hints": [
+      "A hashmap count solves it in O(n)/O(n).",
+      "Boyer–Moore voting: keep a candidate; different element cancels one vote.",
+      "The true majority survives every cancellation pair — it ends as the candidate."
+    ]
+  },
+  {
+    "title": "Binary Search",
+    "difficulty": "Easy",
+    "tags": ["searching", "two-pointer"],
+    "statement": "Implement binary search on a SORTED array: return the index of the target, or -1 if absent. State its time complexity and why it holds.",
+    "examples": "Input: nums=[-1,0,3,5,9,12], target=9 → 4. target=2 → -1.",
+    "constraints": "O(log n) time expected.",
+    "hints": [
+      "Maintain inclusive low/high bounds; mid = low + (high − low) // 2 avoids overflow.",
+      "Compare nums[mid] to target and discard half the range each step.",
+      "Loop while low <= high; halving k times handles 2^k elements."
+    ]
+  },
+  {
+    "title": "Maximum Subarray (Kadane)",
+    "difficulty": "Medium",
+    "tags": ["arrays", "dynamic-programming"],
+    "statement": "Find the contiguous subarray with the largest sum and return that sum.",
+    "examples": "Input: [-2,1,-3,4,-1,2,1,-5,4] → 6 (subarray [4,-1,2,1]).",
+    "constraints": "At least one number exists; try O(n) time.",
+    "hints": [
+      "Define best_ending_here: the best subarray that ENDS at index i.",
+      "best_ending_here = max(num, best_ending_here + num) — restart when the running sum drags.",
+      "The global answer is the max over all positions."
+    ]
+  },
+  {
+    "title": "Merge Intervals",
+    "difficulty": "Medium",
+    "tags": ["intervals", "sorting"],
+    "statement": "Given a list of intervals [start, end], merge all overlapping intervals and return them sorted by start.",
+    "examples": "Input: [[1,3],[2,6],[8,10],[15,18]] → [[1,6],[8,10],[15,18]].",
+    "constraints": "Touching intervals like [1,4],[4,5] DO merge.",
+    "hints": [
+      "Sort by start so overlaps can only involve the previous merged interval.",
+      "If current.start <= last.end they overlap — extend last.end to the max of both ends.",
+      "Otherwise append a fresh interval and continue."
+    ]
+  },
+  {
+    "title": "Climbing Stairs",
+    "difficulty": "Easy",
+    "tags": ["dynamic-programming", "math"],
+    "statement": "You can climb 1 or 2 steps at a time. How many distinct ways are there to reach the top of n stairs?",
+    "examples": "n=2 → 2 (1+1, 2). n=3 → 3 (1+1+1, 1+2, 2+1).",
+    "constraints": "Aim for O(n) time, O(1) space.",
+    "hints": [
+      "ways(n) = ways(n−1) + ways(n−2) — the last hop was 1 or 2 steps.",
+      "This is the Fibonacci sequence shifted.",
+      "Iterate with two rolling variables instead of recursion to avoid exponential blowup."
+    ]
+  },
+  {
+    "title": "Roman to Integer",
+    "difficulty": "Easy",
+    "tags": ["strings", "hashmap"],
+    "statement": "Convert a Roman numeral to an integer. Subtractive forms: IV=4, IX=9, XL=40, XC=90, CD=400, CM=900.",
+    "examples": "Input: 'MCMXCIV' → 1994 (M=1000, CM=900, XC=90, IV=4).",
+    "constraints": "Input is a valid Roman numeral in 1..3999.",
+    "hints": [
+      "Map each symbol to its value with a dict.",
+      "When a smaller value precedes a larger one (I before V), SUBTRACT it instead of adding.",
+      "Scan left→right: add value unless it's less than the next symbol's value."
+    ]
+  },
+  {
+    "title": "Linked List Cycle Detection",
+    "difficulty": "Medium",
+    "tags": ["linked-list", "two-pointer"],
+    "statement": "Given the head of a linked list, determine whether the list contains a cycle (some node's next points back earlier). Solve with O(1) memory.",
+    "examples": "head = [3,2,0,-4] where node -4 links back to node 2 → true.",
+    "constraints": "Follow-ups: find cycle LENGTH without extra space.",
+    "hints": [
+      "A hash set of visited nodes works but costs O(n) memory.",
+      "Floyd's tortoise & hare: slow moves 1, fast moves 2.",
+      "In a cycle the fast pointer laps the slow one — they must meet inside the loop."
+    ]
+  }
+]

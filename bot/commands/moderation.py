@@ -17,6 +17,8 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.services.database import db
+from bot.utils import ui_kit
+from bot.utils.views import ConfirmView
 
 logger = logging.getLogger("devmate.moderation")
 
@@ -54,23 +56,43 @@ class Moderation(commands.Cog):
 
         if member.top_role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
             await interaction.response.send_message(
-                "❌ You cannot ban a member with an equal or higher role than yourself.",
+                embed=ui_kit.error_embed(
+                    "Hierarchy Block",
+                    "You cannot ban a member with an equal or higher role than yourself.",
+                ),
                 ephemeral=True,
             )
             return
 
         delete_secs = max(0, min(7, delete_messages_days or 0)) * 86400
+        purge_note = f"**History Purge:** {delete_messages_days or 0} day(s)\n" if (delete_messages_days or 0) else ""
+
+        confirm = ui_kit.warning_embed(
+            f"Ban {member.display_name}?",
+            (
+                f"**Target:** {member.mention} (`{member.id}`)\n"
+                f"**Reason:** {reason}\n{purge_note}\n"
+                "This action is logged and reversible via `/unban`."
+            ),
+        )
+        view = ConfirmView(interaction.user)
+        await interaction.response.send_message(embed=confirm, view=view, ephemeral=True)
+        await view.wait()
+        if not view.confirmed:
+            return
+
         await member.ban(delete_message_seconds=delete_secs, reason=f"By {interaction.user}: {reason}")
         await db.track_event(interaction.guild.id, "mod_ban", f"Banned {member} by {interaction.user}")
 
         embed = discord.Embed(
             title="🔨 Member Banned",
             description=f"**Target:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}",
-            color=COLOR_DANGER,
+            color=ui_kit.COLOR_DANGER,
             timestamp=discord.utils.utcnow(),
         )
         embed.set_thumbnail(url=member.display_avatar.url)
-        await interaction.response.send_message(embed=embed)
+        ui_kit.brand_footer(embed, interaction.guild)
+        await interaction.followup.send(embed=embed)
 
     # ── 2. /unban ───────────────────────────────────────────────────────────
     @app_commands.command(name="unban", description="Restore server access for a previously banned user ID.")
@@ -120,9 +142,22 @@ class Moderation(commands.Cog):
 
         if member.top_role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
             await interaction.response.send_message(
-                "❌ You cannot kick a member with an equal or higher role than yourself.",
+                embed=ui_kit.error_embed(
+                    "Hierarchy Block",
+                    "You cannot kick a member with an equal or higher role than yourself.",
+                ),
                 ephemeral=True,
             )
+            return
+
+        confirm = ui_kit.warning_embed(
+            f"Kick {member.display_name}?",
+            f"**Target:** {member.mention} (`{member.id}`)\n**Reason:** {reason}\n\nThey can rejoin with a new invite.",
+        )
+        view = ConfirmView(interaction.user)
+        await interaction.response.send_message(embed=confirm, view=view, ephemeral=True)
+        await view.wait()
+        if not view.confirmed:
             return
 
         await member.kick(reason=f"By {interaction.user}: {reason}")
@@ -131,11 +166,12 @@ class Moderation(commands.Cog):
         embed = discord.Embed(
             title="👢 Member Kicked",
             description=f"**Target:** {member.mention} (`{member.id}`)\n**Moderator:** {interaction.user.mention}\n**Reason:** {reason}",
-            color=COLOR_WARNING,
+            color=ui_kit.COLOR_WARNING,
             timestamp=discord.utils.utcnow(),
         )
         embed.set_thumbnail(url=member.display_avatar.url)
-        await interaction.response.send_message(embed=embed)
+        ui_kit.brand_footer(embed, interaction.guild)
+        await interaction.followup.send(embed=embed)
 
     # ── 4. /timeout ─────────────────────────────────────────────────────────
     @app_commands.command(name="timeout", description="Temporarily mute / timeout a member.")
@@ -314,7 +350,18 @@ class Moderation(commands.Cog):
         if not interaction.guild:
             return
 
-        await interaction.response.defer()
+        confirm = ui_kit.warning_embed(
+            "🚨 Initiate Server Lockdown?",
+            f"This locks **every text channel** ({len(interaction.guild.text_channels)} channels).\n"
+            f"**Reason:** {reason}\n\nMembers will be unable to type anywhere until `/unlockdown`.",
+        )
+        view = ConfirmView(interaction.user)
+        await interaction.response.send_message(embed=confirm, view=view, ephemeral=True)
+        await view.wait()
+        if not view.confirmed:
+            return
+
+        await interaction.followup.send("⏳ Locking down…", ephemeral=True)
         locked_count = 0
         for ch in interaction.guild.text_channels:
             try:
@@ -329,8 +376,9 @@ class Moderation(commands.Cog):
         embed = discord.Embed(
             title="🚨 SERVER LOCKDOWN INITIATED",
             description=f"Locked **{locked_count}** channel(s).\n**Reason:** {reason}\n**Initiated by:** {interaction.user.mention}",
-            color=COLOR_DANGER,
+            color=ui_kit.COLOR_DANGER,
         )
+        ui_kit.brand_footer(embed, interaction.guild)
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="unlockdown", description="Restore channel permissions after a lockdown.")
@@ -413,12 +461,30 @@ class Moderation(commands.Cog):
             return
 
         if amount < 1 or amount > 100:
-            await interaction.response.send_message("❌ Amount must be between 1 and 100.", ephemeral=True)
+            await interaction.response.send_message(
+                embed=ui_kit.error_embed("Invalid Amount", "Pick a number between 1 and 100."),
+                ephemeral=True,
+            )
             return
 
-        await interaction.response.defer(ephemeral=True)
-        deleted = await interaction.channel.purge(limit=amount)
-        await interaction.followup.send(f"🧹 Purged **{len(deleted)}** message(s) from {interaction.channel.mention}.")
+        confirm = ui_kit.warning_embed(
+            f"Purge {amount} message(s)?",
+            f"This permanently deletes the latest **{amount}** messages in {interaction.channel.mention}.",
+        )
+        view = ConfirmView(interaction.user)
+        await interaction.response.send_message(embed=confirm, view=view, ephemeral=True)
+        await view.wait()
+        if not view.confirmed:
+            return
+
+        deleted = await interaction.channel.purge(limit=amount)  # type: ignore[union-attr]
+        await interaction.followup.send(
+            embed=ui_kit.success_embed(
+                "Channel Purged",
+                f"Deleted **{len(deleted)}** message(s) from {interaction.channel.mention}.",
+            ),
+            ephemeral=True,
+        )
 
     @app_commands.command(name="channel_recreate", description="Clone and replace channel with clean settings & permissions.")
     @app_commands.checks.has_permissions(manage_channels=True)
@@ -426,13 +492,31 @@ class Moderation(commands.Cog):
         """Clone and recreate current channel cleanly."""
         ch = interaction.channel
         if not isinstance(ch, discord.TextChannel) or not interaction.guild:
-            await interaction.response.send_message("❌ Can only recreate text channels.", ephemeral=True)
+            await interaction.response.send_message(
+                embed=ui_kit.error_embed("Text Channels Only"),
+                ephemeral=True,
+            )
             return
 
-        await interaction.response.send_message("🔄 Recreating channel...")
+        confirm = ui_kit.warning_embed(
+            f"Recreate #{ch.name}?",
+            "This **deletes the current channel** and replaces it with a fresh clone "
+            "(clean permissions, no message history).",
+        )
+        view = ConfirmView(interaction.user)
+        await interaction.response.send_message(embed=confirm, view=view, ephemeral=True)
+        await view.wait()
+        if not view.confirmed:
+            return
+
         new_ch = await ch.clone(reason=f"Recreated by {interaction.user}")
         await ch.delete(reason=f"Recreated by {interaction.user}")
-        await new_ch.send(f"✨ Channel recreated cleanly by {interaction.user.mention}!")
+        e = ui_kit.success_embed(
+            "Channel Recreated",
+            f"Fresh start ready in {new_ch.mention}!",
+            guild=interaction.guild,
+        )
+        await new_ch.send(embed=e)
 
 
 async def setup(bot: commands.Bot) -> None:

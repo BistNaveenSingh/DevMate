@@ -13,8 +13,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import discord
+from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
+
+from bot.utils.ui_kit import error_embed, warning_embed
 
 # ── Load environment variables ──────────────────────────────────────────────
 load_dotenv()
@@ -86,6 +89,63 @@ def create_bot() -> commands.Bot:
             return  # silently ignore unknown prefix commands
         logger.error("Unhandled command error: %s", error, exc_info=error)
 
+    @bot.tree.error
+    async def on_app_command_error(
+        interaction: discord.Interaction,
+        error: app_commands.AppCommandError,
+    ) -> None:
+        """Global slash-command error handler — turns every failure into a clean card."""
+        if isinstance(error, app_commands.CommandInvokeError):
+            error = error.original  # type: ignore[assignment]
+
+        embed: discord.Embed
+
+        if isinstance(error, app_commands.CommandOnCooldown):
+            embed = warning_embed(
+                "Slow Down",
+                f"Try again in **{error.retry_after:.1f}s**.",
+            )
+        elif isinstance(error, app_commands.MissingPermissions):
+            missing = ", ".join(p.replace("_", " ").title() for p in error.missing_permissions)
+            embed = error_embed(
+                "Missing Permissions",
+                "You don't have permission to use this command.",
+                hint=f"Required: **{missing}**",
+            )
+        elif isinstance(error, app_commands.BotMissingPermissions):
+            missing = ", ".join(p.replace("_", " ").title() for p in error.missing_permissions)
+            embed = error_embed(
+                "I'm Missing Permissions",
+                "I can't complete that action.",
+                hint=f"Grant me: **{missing}**",
+            )
+        elif isinstance(error, (app_commands.CheckFailure, app_commands.NoPrivateMessage)):
+            embed = error_embed(
+                "Not Allowed Here",
+                "This command can't be used in this context or by your role.",
+            )
+        else:
+            logger.error(
+                "Unhandled app command error in /%s: %s",
+                getattr(getattr(interaction, 'command', None), 'name', '?'),
+                error,
+                exc_info=error,
+            )
+            embed = error_embed(
+                "Something Went Wrong",
+                "An unexpected error occurred while running that command.",
+                hint="It has been logged — try again in a moment.",
+            )
+
+        payload = {"embeds": [embed], "ephemeral": True}
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(**payload)
+            else:
+                await interaction.response.send_message(**payload)
+        except discord.HTTPException:
+            pass
+
     return bot
 
 
@@ -96,6 +156,7 @@ async def load_extensions(bot: commands.Bot) -> None:
         "bot.commands.ping",
         "bot.commands.hello",
         "bot.commands.help",
+        "bot.commands.setup",
         "bot.commands.template",
         "bot.commands.moderation",
         "bot.commands.info_utility",
@@ -104,10 +165,19 @@ async def load_extensions(bot: commands.Bot) -> None:
         "bot.commands.embed_studio",
         "bot.commands.community",
         "bot.commands.commerce",
+        "bot.commands.polls",
+        "bot.commands.reminders",
+        "bot.commands.suggestions",
+        "bot.commands.tags",
+        "bot.commands.afk",
+        "bot.commands.levels",
+        "bot.commands.challenges",
+        "bot.commands.github",
         "bot.events.welcome",
         "bot.events.automod",
         "bot.events.automation_handlers",
         "bot.events.audit_logger",
+        "bot.events.engagement",
         "bot.services.presence_manager",
     ]
 

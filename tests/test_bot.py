@@ -66,6 +66,50 @@ async def test_slash_commands_registered(bot):
         "giveaway_reroll", "vouch_add", "vouch_list", "invites",
         "embed_builder", "embed_json", "snipe", "analytics",
         "product_add", "product_list", "product_view", "purchase", "orders",
+        # Phase 2-3 additions
+        "setup", "config", "reset_config", "giveaway_end",
+        "product_edit", "product_delete",
+        # Phase 4 / Level 3-4 additions
+        "poll", "poll_close", "remind", "reminder_list", "reminder_remove",
+        "suggest", "suggest_channel", "tag", "tag_create", "tag_edit",
+        "tag_delete", "tag_list", "afk",
+        "rank", "leaderboard", "givexp", "levelrole", "badge", "statchannel",
+        "serverinfo", "challenge", "challenge_random", "challenge_show",
+        "challenge_hint", "challenge_submit", "challenge_stats",
+        "challenge_leaderboard", "challenge_add", "challenge_review",
+        "github",
     ]
     for cmd in expected:
         assert cmd in command_names, f"Expected slash command '{cmd}' to be registered"
+
+
+@pytest.mark.asyncio
+async def test_ui_kit_and_views_importable():
+    """Shared design system and reusable views should import cleanly."""
+    from bot.utils import ui_kit
+    from bot.utils.views import ConfirmView, Paginator, paginate_fields
+
+    e = ui_kit.success_embed("Test", "body")
+    assert e.title.startswith("✅")
+    assert ui_kit.progress_bar(2, 10).startswith("▰▰▱")
+    assert Paginator([e])  # single page disables arrows
+
+
+@pytest.mark.asyncio
+async def test_guild_settings_roundtrip(tmp_path):
+    """Settings helpers should persist and whitelist columns."""
+    from bot.services.database import Database
+
+    db = Database(db_path=tmp_path / "s.db")
+    await db.initialize()
+
+    await db.set_guild_setting(1, "verify_role_id", 42)
+    settings = await db.get_guild_settings(1)
+    assert settings["verify_role_id"] == 42
+    assert settings["automod_invites"] == 1  # default
+
+    try:
+        await db.set_guild_setting(1, "evil_column", 1)
+        assert False, "column whitelist should raise"
+    except ValueError:
+        pass

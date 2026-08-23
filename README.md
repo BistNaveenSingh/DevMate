@@ -93,17 +93,22 @@ You should see:
 
 ### 5. Test the commands
 
-In any channel where the bot is present:
+Run `/setup` first — it opens an interactive dashboard where every system
+below can be configured with dropdown menus (no IDs needed).
 
 | Command | Response / Function |
 |---------|---------------------|
+| `/setup` | ⚙️ Interactive control center: verification, welcome, logging, tickets, automod |
+| `/config` | 📄 View current configuration summary |
 | `/ping` | 🏓 Pong! Latency: **X ms** |
-| `/hello` | 👋 Welcome to **DevMate**, YourName! |
-| `/help` | 📖 Embed listing all available commands and groups |
-| `/template sample` | 📄 Download ready-to-use sample server JSON template |
-| `/template export` | 📦 Export your current server structure as a JSON file |
-| `/template apply` | ⚙️ Upload a `.json` template file to wipe & build the server |
-| `/template wipe` | 🧹 Clean wipe channels and custom roles (`confirm: CONFIRM`) |
+| `/help` | 📖 Categorized command browser with dropdown |
+| `/template sample/export/apply/wipe` | 🏗️ Server structure templates |
+| **Moderation** | `/ban` `/unban` `/kick` `/timeout` `/warn` `/warnings` `/clearwarnings` `/lock` `/unlock` `/lockdown` `/unlockdown` `/nick` `/role_all` `/channel_clear` `/channel_recreate` |
+| **Security** | `/setup_verification` (restart-safe panels), phishing/invite/spam automod with per-server toggles |
+| **Tickets** | `/ticket_panel` — claim, transcript, close-with-reason + auto-archive |
+| **Community** | `/giveaway_start` `/giveaway_end` `/giveaway_reroll` `/vouch_add` `/vouch_list` `/invites` `/snipe` |
+| **Commerce** | `/product_add/edit/delete/list/view` `/purchase` `/orders` — live stock tracking |
+| **Utility** | `/memberinfo` `/avatar` `/banner` `/scan_link` `/scan_attachment` `/botinfo` `/analytics` `/embed_builder` `/embed_json` |
 
 ### 6. Run tests
 
@@ -138,12 +143,26 @@ pytest
 
 | Level | Features | Status |
 |-------|----------|--------|
-| 1 | Discord foundation, slash commands | ✅ Current |
-| 2 | Welcome system, moderation, server utilities | ⬜ |
-| 3 | PostgreSQL, XP, levels, streaks, badges, leaderboard | ⬜ |
-| 4 | Coding challenges, DSA, GitHub integration | ⬜ |
+| 1 | Discord foundation, slash commands | ✅ |
+| 2 | Welcome system, moderation, server utilities | ✅ |
+| 3 | SQLite persistence, XP, levels, streaks, badges, leaderboard | ✅ |
+| 4 | Coding challenges, DSA bank, GitHub integration | ✅ |
 | 5 | Production-ready: Docker, auth, testing, logging | ⬜ |
 | 6 | AI assistant: /ask, /debug, /explain, /review, /quiz | ⬜ |
+
+### Feature map
+
+| System | Commands |
+|--------|----------|
+| Setup & Config | `/setup` `/config` `/reset_config` |
+| Moderation | `/ban` `/kick` `/timeout` `/warn` `/lockdown` + 11 more (confirm-gated) |
+| Security | Verification panels (restart-safe), phishing/invite/spam automod with per-server toggles |
+| Tickets | `/ticket_panel`, claim / transcript / close-with-reason + auto-archive |
+| Community | Giveaways (live counters), vouches, invites, suggestions, polls |
+| Engagement | XP + levels (`/rank` `/leaderboard`), 🔥 streaks, badges, level roles, AFK, reminders |
+| Commerce | Storefront with live stock tracking, orders, Buy buttons |
+| Developer | DSA challenge bank (`/challenge …`), GitHub lookups (`/github …`), tags, embeds |
+| Stats | `/analytics` `/serverinfo`, auto-updating stat channels, audit logging |
 
 ---
 

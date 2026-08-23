@@ -13,10 +13,20 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from bot.services.database import db
+
 logger = logging.getLogger("devmate.welcome")
 
 # Accent color matching the crimson red theme from the design
 EMBED_COLOR = discord.Color.from_rgb(235, 59, 74)  # #EB3B4A / #FF2A32
+
+
+async def get_welcome_banner_url(guild_id: int) -> Optional[str]:
+    """Banner URL from guild settings first, then env fallback."""
+    settings = await db.get_guild_settings(guild_id)
+    if settings.get("welcome_banner_url"):
+        return settings["welcome_banner_url"]
+    return os.getenv("WELCOME_BANNER_URL") or None
 
 
 def get_default_role_names() -> List[str]:
@@ -52,7 +62,21 @@ def find_default_role(guild: discord.Guild) -> Optional[discord.Role]:
     return None
 
 
-def create_welcome_embed(
+async def find_default_role_async(guild: discord.Guild) -> Optional[discord.Role]:
+    """DB-configured default role first (from setup wizard), then env fallbacks."""
+    settings = await db.get_guild_settings(guild.id)
+    configured = settings.get("default_role_name")
+    if configured:
+        role = discord.utils.find(
+            lambda r: r.name.lower() == str(configured).lower(),
+            guild.roles,
+        )
+        if role:
+            return role
+    return find_default_role(guild)
+
+
+async def create_welcome_embed(
     member: discord.Member,
     guild: discord.Guild,
     assigned_roles: Optional[List[discord.Role]] = None,
@@ -98,8 +122,8 @@ def create_welcome_embed(
     # User avatar as top-right thumbnail
     embed.set_thumbnail(url=member.display_avatar.url)
 
-    # Optional banner image
-    banner_url = os.getenv("WELCOME_BANNER_URL")
+    # Optional banner image (setup wizard first, env fallback)
+    banner_url = await get_welcome_banner_url(guild.id)
     if banner_url:
         embed.set_image(url=banner_url)
 
@@ -112,8 +136,14 @@ def create_welcome_embed(
     return embed
 
 
-def resolve_welcome_channel(guild: discord.Guild) -> Optional[discord.TextChannel]:
+def resolve_welcome_channel(guild: discord.Guild, settings: Optional[dict] = None) -> Optional[discord.TextChannel]:
     """Find the most appropriate channel to send the welcome message."""
+    # 0. Channel chosen in the /setup wizard
+    if settings and settings.get("welcome_channel_id"):
+        channel = guild.get_channel(settings["welcome_channel_id"])
+        if isinstance(channel, discord.TextChannel):
+            return channel
+
     # 1. Configured channel ID
     channel_id_str = os.getenv("WELCOME_CHANNEL_ID")
     if channel_id_str:
@@ -168,10 +198,11 @@ class Welcome(commands.Cog):
         guild = member.guild
         logger.info("New member joined: %s (ID: %s) in %s", member, member.id, guild.name)
 
+        settings = await db.get_guild_settings(guild.id)
         assigned_roles: List[discord.Role] = []
 
         # ── 1. Assign Default Role ──────────────────────────────────────────
-        default_role = find_default_role(guild)
+        default_role = await find_default_role_async(guild)
         if default_role:
             try:
                 await member.add_roles(
@@ -197,13 +228,13 @@ class Welcome(commands.Cog):
             )
 
         # ── 2. Send Welcome Embed ───────────────────────────────────────────
-        channel = resolve_welcome_channel(guild)
+        channel = resolve_welcome_channel(guild, settings)
         if not channel:
             logger.warning("Could not find a suitable text channel to send welcome message in '%s'", guild.name)
             return
 
         try:
-            embed = create_welcome_embed(member, guild, assigned_roles)
+            embed = await create_welcome_embed(member, guild, assigned_roles)
             await channel.send(content=f"Welcome {member.mention}!", embed=embed)
             logger.info("Sent welcome message for %s to channel #%s", member, channel.name)
         except discord.Forbidden:
@@ -244,10 +275,10 @@ class Welcome(commands.Cog):
             )
             return
 
-        default_role = find_default_role(interaction.guild)
+        default_role = await find_default_role_async(interaction.guild)
         simulated_roles = [default_role] if default_role else []
 
-        embed = create_welcome_embed(target_member, interaction.guild, simulated_roles)
+        embed = await create_welcome_embed(target_member, interaction.guild, simulated_roles)
         await interaction.followup.send(
             content=f"Previewing welcome card for {target_member.mention}:",
             embed=embed,
