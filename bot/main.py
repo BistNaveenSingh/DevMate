@@ -173,6 +173,7 @@ async def load_extensions(bot: commands.Bot) -> None:
         "bot.commands.levels",
         "bot.commands.challenges",
         "bot.commands.github",
+        "bot.commands.daily_challenge",
         "bot.events.welcome",
         "bot.events.automod",
         "bot.events.automation_handlers",

@@ -87,6 +87,33 @@ def parse_duration(text: str) -> Optional[int]:
     return total
 
 
+# ── Daily schedule ───────────────────────────────────────────────────────────
+
+def should_post_daily(
+    now_utc: "datetime",
+    last_date: Optional[str],
+    hour: int,
+    minute: int,
+    utc_offset_hours: int,
+) -> Tuple[bool, str]:
+    """
+    Decide whether the daily broadcast is due for a guild.
+
+    Returns (should_post, today_local_iso). Posts once the LOCAL clock has
+    passed the target time and today hasn't been marked yet — so restarts or
+    downtime mid-day still deliver (catch-up), never duplicates.
+    """
+    from datetime import datetime as _dt, timedelta as _td
+
+    local = now_utc + _td(hours=utc_offset_hours)
+    today = local.date().isoformat()
+    if last_date == today:
+        return False, today
+    target_minutes = max(0, min(23, int(hour))) * 60 + max(0, min(59, int(minute)))
+    now_minutes = local.hour * 60 + local.minute
+    return now_minutes >= target_minutes, today
+
+
 # ── Badge catalog ────────────────────────────────────────────────────────────
 BADGES: dict = {
     "level_5": ("🥉", "Rising Star — reached level 5"),

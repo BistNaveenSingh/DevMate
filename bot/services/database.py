@@ -333,6 +333,14 @@ class Database:
                     PRIMARY KEY (guild_id, kind)
                 );
 
+                -- Daily LeetCode solve claims (one per member per local day)
+                CREATE TABLE IF NOT EXISTS daily_claims (
+                    guild_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    claim_date TEXT NOT NULL,
+                    PRIMARY KEY (guild_id, user_id, claim_date)
+                );
+
                 -- Create Performance Indexes
                 CREATE INDEX IF NOT EXISTS idx_warnings_guild_user ON warnings(guild_id, user_id);
                 CREATE INDEX IF NOT EXISTS idx_tickets_guild_user ON tickets(guild_id, user_id);
@@ -354,6 +362,11 @@ class Database:
                 "automod_spam": "INTEGER NOT NULL DEFAULT 1",
                 "exempt_role_id": "INTEGER",
                 "suggestions_channel_id": "INTEGER",
+                "daily_channel_id": "INTEGER",
+                "daily_hour": "INTEGER",
+                "daily_minute": "INTEGER",
+                "daily_utc_offset": "INTEGER",
+                "daily_last_date": "TEXT",
             }
             for column, ddl in migrations.items():
                 if column not in cols:
@@ -416,6 +429,12 @@ class Database:
         "automod_phishing",
         "automod_spam",
         "exempt_role_id",
+        "suggestions_channel_id",
+        "daily_channel_id",
+        "daily_hour",
+        "daily_minute",
+        "daily_utc_offset",
+        "daily_last_date",
     }
 
     async def get_guild_settings(self, guild_id: int) -> Dict[str, Any]:
@@ -437,6 +456,11 @@ class Database:
             "staff_role_id": None,
             "exempt_role_id": None,
             "suggestions_channel_id": None,
+            "daily_channel_id": None,
+            "daily_hour": None,
+            "daily_minute": None,
+            "daily_utc_offset": None,
+            "daily_last_date": None,
             "automod_invites": 1,
             "automod_phishing": 1,
             "automod_spam": 1,
@@ -1079,6 +1103,26 @@ class Database:
             "JOIN challenges c ON c.id = s.challenge_id ORDER BY s.solved_at DESC LIMIT ?",
             (limit,),
         )
+
+    # ── Daily LeetCode ───────────────────────────────────────────────────────
+    async def get_daily_config(self, guild_id: int) -> Dict[str, Any]:
+        """Daily broadcaster config with sane defaults (08:00 UTC)."""
+        s = await self.get_guild_settings(guild_id)
+        return {
+            "channel_id": s.get("daily_channel_id"),
+            "hour": s.get("daily_hour") if s.get("daily_hour") is not None else 8,
+            "minute": s.get("daily_minute") if s.get("daily_minute") is not None else 0,
+            "utc_offset": s.get("daily_utc_offset") if s.get("daily_utc_offset") is not None else 0,
+            "last_date": s.get("daily_last_date"),
+        }
+
+    async def claim_daily(self, guild_id: int, user_id: int, claim_date: str) -> bool:
+        """Mark today's problem solved for a member. True on first claim."""
+        count = await self.execute(
+            "INSERT OR IGNORE INTO daily_claims (guild_id, user_id, claim_date) VALUES (?, ?, ?)",
+            (guild_id, user_id, claim_date),
+        )
+        return count > 0
 
     # ── Stat Channels ────────────────────────────────────────────────────────
     async def set_stat_channel(self, guild_id: int, kind: str, channel_id: int) -> None:

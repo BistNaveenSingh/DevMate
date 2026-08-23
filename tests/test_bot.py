@@ -77,7 +77,7 @@ async def test_slash_commands_registered(bot):
         "serverinfo", "challenge", "challenge_random", "challenge_show",
         "challenge_hint", "challenge_submit", "challenge_stats",
         "challenge_leaderboard", "challenge_add", "challenge_review",
-        "github",
+        "github", "daily",
     ]
     for cmd in expected:
         assert cmd in command_names, f"Expected slash command '{cmd}' to be registered"

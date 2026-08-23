@@ -162,6 +162,7 @@ pytest
 | Engagement | XP + levels (`/rank` `/leaderboard`), 🔥 streaks, badges, level roles, AFK, reminders |
 | Commerce | Storefront with live stock tracking, orders, Buy buttons |
 | Developer | DSA challenge bank (`/challenge …`), GitHub lookups (`/github …`), tags, embeds |
+| Daily LeetCode | `/daily set` — auto-posts the official daily problem (text or forum channels, per-server timezone) with a one-claim-per-day XP button |
 | Stats | `/analytics` `/serverinfo`, auto-updating stat channels, audit logging |
 
 ---

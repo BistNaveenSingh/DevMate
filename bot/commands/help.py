@@ -69,6 +69,19 @@ CATEGORIES: dict = {
     "purchase": ("🛒 Commerce", "Buy an item"),
     "orders": ("🛒 Commerce", "Order history"),
 
+    # Dev Challenges
+    "challenge": ("🧠 Dev Challenges", "Today's coding problem"),
+    "challenge_random": ("🧠 Dev Challenges", "Random problem"),
+    "challenge_show": ("🧠 Dev Challenges", "Problem by ID"),
+    "challenge_hint": ("🧠 Dev Challenges", "Progressive hints"),
+    "challenge_submit": ("🧠 Dev Challenges", "Claim XP for a solve"),
+    "challenge_stats": ("🧠 Dev Challenges", "Your solving progress"),
+    "challenge_leaderboard": ("🧠 Dev Challenges", "Top solvers"),
+    "challenge_add": ("🧠 Dev Challenges", "Add problem (staff)"),
+    "challenge_review": ("🧠 Dev Challenges", "Audit submissions"),
+    "github": ("🧠 Dev Challenges", "GitHub user/repo lookups"),
+    "daily": ("🧠 Dev Challenges", "Daily LeetCode broadcaster"),
+
     # Utility
     "memberinfo": ("🧰 Utility", "Member details"),
     "avatar": ("🧰 Utility", "Full-size avatar"),
@@ -89,6 +102,7 @@ OVERVIEW_ICONS = [
     "🎫 Tickets",
     "🎉 Community",
     "🛒 Commerce",
+    "🧠 Dev Challenges",
     "🧰 Utility",
 ]
 

@@ -18,11 +18,10 @@ from bot.utils.progression import (
     milestone_badges_for_level,
     milestone_badges_for_streak,
     parse_duration,
+    should_post_daily,
     xp_for_level,
     xp_into_level,
 )
-
-
 def test_level_curve_boundaries():
     assert level_from_xp(0) == 0
     assert level_from_xp(99) == 0
@@ -213,3 +212,87 @@ async def test_suggestions_counts(temp_db):
     assert rows[0]["votes_up"] == 4 and rows[0]["status"] == "open"
     await temp_db.set_suggestion_status(55, "approved")
     assert await temp_db.get_open_suggestions() == []
+
+
+# ── Daily LeetCode broadcaster ───────────────────────────────────────────────
+
+def test_should_post_daily_before_time():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 8, 23, 5, 30, tzinfo=timezone.utc)
+    due, today = should_post_daily(now, None, hour=8, minute=0, utc_offset_hours=0)
+    assert due is False
+    assert today == "2026-08-23"
+
+
+def test_should_post_daily_after_time_catches_up():
+    """Bot restarts mid-day → still delivers (catch-up)."""
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 8, 23, 14, 0, tzinfo=timezone.utc)
+    due, _ = should_post_daily(now, None, hour=8, minute=0, utc_offset_hours=0)
+    assert due is True
+
+
+def test_should_post_daily_no_duplicate_same_day():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 8, 23, 14, 0, tzinfo=timezone.utc)
+    due, _ = should_post_daily(now, last_date="2026-08-23", hour=8, minute=0, utc_offset_hours=0)
+    assert due is False
+
+
+def test_should_post_daily_positive_offset():
+    """UTC+5 server wants 09:00 local = 04:00 UTC. At 04:05 UTC it's due."""
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 8, 23, 4, 5, tzinfo=timezone.utc)
+    due, today = should_post_daily(now, None, hour=9, minute=0, utc_offset_hours=5)
+    assert due is True
+    assert today == "2026-08-23"  # local date still the same day
+
+
+def test_normalize_daily_payload():
+    from bot.services.leetcode import normalize_daily
+
+    raw = {
+        "data": {
+            "activeDailyCodingChallengeQuestion": {
+                "date": "2026-08-23",
+                "link": "/problems/two-sum/",
+                "question": {
+                    "acRate": 55.3,
+                    "difficulty": "Easy",
+                    "frontendQuestionId": "1",
+                    "title": "Two Sum",
+                    "titleSlug": "two-sum",
+                    "paidOnly": False,
+                    "topicTags": [{"name": "Array"}, {"name": "Hash Table"}],
+                },
+            }
+        }
+    }
+    q = normalize_daily(raw)
+    assert q["title"] == "Two Sum"
+    assert q["question_id"] == "1"
+    assert q["difficulty"] == "Easy"
+    assert q["topics"] == ["Array", "Hash Table"]
+    assert q["url"] == "https://leetcode.com/problems/two-sum/"
+    assert q["premium"] is False
+
+
+def test_normalize_daily_garbage_returns_none():
+    from bot.services.leetcode import normalize_daily
+
+    assert normalize_daily({}) is None
+    assert normalize_daily({"data": {"activeDailyCodingChallengeQuestion": {"question": {}}}}) is None
+
+
+@pytest.mark.asyncio
+async def test_claim_daily_once_per_day(temp_db):
+    await temp_db.initialize()
+    assert await temp_db.claim_daily(1, 2, "2026-08-23") is True
+    assert await temp_db.claim_daily(1, 2, "2026-08-23") is False
+    # Different member or different day both succeed
+    assert await temp_db.claim_daily(1, 3, "2026-08-23") is True
+    assert await temp_db.claim_daily(1, 2, "2026-08-24") is True
